@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JokeAPI Terminal</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,700;1,400&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0e;
+    --surface: #141414;
+    --border: #2a2a2a;
+    --text: #d4d4d4;
+    --green: #4ec94e;
+    --green-dim: #2a5c2a;
+    --yellow: #e5c07b;
+    --blue: #61afef;
+    --red: #e06c75;
+    --purple: #c678dd;
+    --muted: #4a4a4a;
+    --cursor: #4ec94e;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 60px;
+  }
+
+  /* scanline effect */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* TERMINAL WINDOW */
+  .terminal {
+    width: 100%;
+    max-width: 700px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(78,201,78,0.06), 0 20px 60px rgba(0,0,0,0.6);
+  }
+
+  /* title bar */
+  .titlebar {
+    background: #1e1e1e;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot.red { background: #ff5f57; }
+  .dot.yellow { background: #ffbd2e; }
+  .dot.green { background: #28c840; }
+  .titlebar-text {
+    margin-left: 8px;
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* terminal body */
+  .term-body {
+    padding: 24px;
+    min-height: 420px;
+  }
+
+  /* boot lines */
+  .boot-line {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 4px;
+    opacity: 0;
+    animation: fadein 0.3s ease forwards;
+  }
+  .boot-line:nth-child(1) { animation-delay: 0.1s; }
+  .boot-line:nth-child(2) { animation-delay: 0.3s; }
+  .boot-line:nth-child(3) { animation-delay: 0.5s; }
+  .boot-line:nth-child(4) { animation-delay: 0.7s; color: var(--green); }
+
+  @keyframes fadein {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 20px 0;
+  }
+
+  /* CATEGORY SELECTOR */
+  .section-label {
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    margin-bottom: 10px;
+  }
+  .section-label span { color: var(--blue); }
+
+  .categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .cat-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .cat-btn:hover { border-color: var(--green); color: var(--green); }
+  .cat-btn.active {
+    background: var(--green-dim);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  /* FETCH BUTTON */
+  .fetch-btn {
+    background: transparent;
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    padding: 10px 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .fetch-btn:hover {
+    background: var(--green);
+    color: #000;
+  }
+  .fetch-btn:disabled {
+    border-color: var(--muted);
+    color: var(--muted);
+    cursor: not-allowed;
+    background: transparent;
+  }
+  .blink {
+    display: inline-block;
+    width: 8px; height: 14px;
+    background: var(--cursor);
+    animation: blink 1s step-end infinite;
+    vertical-align: middle;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* OUTPUT AREA */
+  .output { font-size: 0.82rem; line-height: 1.8; }
+
+  .prompt-line {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .prompt-line.show { opacity: 1; transform: none; }
+
+  .prompt { color: var(--green); white-space: nowrap; }
+  .cmd { color: var(--yellow); }
+  .comment { color: var(--muted); font-style: italic; }
+
+  .response-block {
+    margin: 12px 0 20px 0;
+    padding: 16px 18px;
+    background: rgba(78,201,78,0.04);
+    border-left: 2px solid var(--green);
+    border-radius: 0 6px 6px 0;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.4s, transform 0.4s;
+  }
+  .response-block.show { opacity: 1; transform: none; }
+
+  .joke-setup {
+    color: var(--text);
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+  }
+  .joke-delivery {
+    color: var(--green);
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+  .joke-single { color: var(--text); font-size: 0.85rem; }
+
+  .meta-line {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 12px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .meta-line span { color: var(--purple); }
+
+  /* API INSPECTOR */
+  .inspector {
+    margin-top: 24px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .inspector.show { opacity: 1; }
+
+  .inspector-tab {
+    background: #1a1a1a;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    display: flex;
+    gap: 20px;
+  }
+  .inspector-tab span { color: var(--blue); }
+
+  .inspector-body {
+    padding: 14px 16px;
+    font-size: 0.68rem;
+    line-height: 1.8;
+  }
+
+  .ikey { color: var(--blue); }
+  .ival { color: var(--yellow); }
+  .istr { color: #98c379; }
+  .inum { color: #d19a66; }
+  .ibool { color: var(--purple); }
+
+  .status-ok { color: var(--green); }
+  .status-err { color: var(--red); }
+
+  /* error */
+  .error-line {
+    color: var(--red);
+    font-size: 0.78rem;
+    padding: 10px 0;
+    display: none;
+  }
+  .error-line.show { display: block; }
+
+  /* counter */
+  .counter {
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-align: right;
+    margin-top: 16px;
+  }
+  .counter span { color: var(--green); }
+</style>
+</head>
+<body>
+
+<div class="terminal">
+  <div class="titlebar">
+    <div class="dot red"></div>
+    <div class="dot yellow"></div>
+    <div class="dot green"></div>
+    <div class="titlebar-text">joke-terminal — bash — 700×500</div>
+  </div>
+
+  <div class="term-body">
+
+    <!-- BOOT LINES -->
+    <div class="boot-line">JokeAPI Terminal v1.0.0</div>
+    <div class="boot-line">Connecting to api.sampleapis.com...</div>
+    <div class="boot-line">No API key required ✓</div>
+    <div class="boot-line">Ready. Type a command or click below.</div>
+
+    <hr class="divider">
+
+    <!-- CATEGORY -->
+    <div class="section-label">$ <span>select</span> --category</div>
+    <div class="categories">
+      <button class="cat-btn active" onclick="setCategory('Any')">Any</button>
+      <button class="cat-btn" onclick="setCategory('Programming')">Programming</button>
+      <button class="cat-btn" onclick="setCategory('Pun')">Pun</button>
+      <button class="cat-btn" onclick="setCategory('Dark')">Dark</button>
+      <button class="cat-btn" onclick="setCategory('Spooky')">Spooky</button>
+      <button class="cat-btn" onclick="setCategory('Christmas')">Christmas</button>
+    </div>
+
+    <!-- FETCH BUTTON -->
+    <button class="fetch-btn" id="fetch-btn" onclick="fetchJoke()">
+      <span class="blink"></span> fetch --joke --category=<span id="cat-label">Any</span>
+    </button>
+
+    <!-- OUTPUT -->
+    <div class="output" id="output"></div>
+    <div class="error-line" id="error-line"></div>
+
+    <!-- API INSPECTOR -->
+    <div class="inspector" id="inspector">
+      <div class="inspector-tab">
+        NETWORK INSPECTOR &nbsp;|&nbsp; <span>GET</span> api.jokes.one &nbsp;|&nbsp; <span id="status-label">—</span>
+      </div>
+      <div class="inspector-body" id="inspector-body">—</div>
+    </div>
+
+    <div class="counter" id="counter" style="display:none">
+      jokes fetched this session: <span id="count">0</span>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // ─────────────────────────────────────────
+  // STATE
+  // ─────────────────────────────────────────
+  let category = "Any";   // currently selected category
+  let jokeCount = 0;      // how many jokes fetched this session
+
+  // ─────────────────────────────────────────
+  // SET CATEGORY — called when user clicks a category button
+  // ─────────────────────────────────────────
+  function setCategory(cat) {
+    category = cat;
+
+    // update all button styles
+    document.querySelectorAll('.cat-btn').forEach(b => {
+      b.classList.toggle('active', b.textContent === cat);
+    });
+
+    // update the label inside the fetch button
+    document.getElementById('cat-label').textContent = cat;
+  }
+
+  // ─────────────────────────────────────────
+  // MAIN FUNCTION — fetch a joke from JokeAPI
+  // ─────────────────────────────────────────
+  async function fetchJoke() {
+    const btn = document.getElementById('fetch-btn');
+    const output = document.getElementById('output');
+    const errorLine = document.getElementById('error-line');
+
+    // disable button while loading
+    btn.disabled = true;
+    errorLine.classList.remove('show');
+
+    // ── STEP 1: BUILD THE URL ──────────────
+    // JokeAPI URL structure:
+    //   https://v2.jokeapi.dev/joke/{category}
+    //   ?blacklistFlags=nsfw,racist  → filter out offensive content
+    //   &type=single OR twopart     → joke format
+    //
+    // "Any" means any category, otherwise use the selected one
+    const url = `https://v2.jokeapi.dev/joke/${category}?blacklistFlags=nsfw,racist,sexist`;
+
+    // show what command was "typed"
+    const cmdLine = addPromptLine(`curl "${url.replace('https://', '')}"`);
+
+    try {
+      // ── STEP 2: FETCH ──────────────────────
+      // fetch() sends GET request to JokeAPI
+      // No API key needed — this API is completely public
+      const response = await fetch(url);
+
+      // ── STEP 3: PARSE JSON ─────────────────
+      // Convert raw response text → JavaScript object
+      const data = await response.json();
+
+      // ── STEP 4: SHOW INSPECTOR ─────────────
+      // Show the HTTP status and response details
+      showInspector(response.status, url, data);
+
+      // ── STEP 5: HANDLE THE RESPONSE ────────
+      // JokeAPI returns two types of jokes:
+      //   type: "twopart" → has setup + delivery (Q&A style)
+      //   type: "single"  → just one line
+      if (data.error) {
+        throw new Error(data.message || "API returned an error");
+      }
+
+      // small delay so the prompt line appears first
+      await delay(300);
+
+      if (data.type === "twopart") {
+        // TWO-PART JOKE: setup is the question, delivery is the punchline
+        addJokeBlock(data.setup, data.delivery, "twopart", data);
+      } else {
+        // SINGLE JOKE: just one line
+        addJokeBlock(null, data.joke, "single", data);
+      }
+
+      // update counter
+      jokeCount++;
+      document.getElementById('count').textContent = jokeCount;
+      document.getElementById('counter').style.display = 'block';
+
+    } catch (err) {
+      // ── STEP 6: ERROR HANDLING ─────────────
+      errorLine.textContent = `✗ Error: ${err.message}`;
+      errorLine.classList.add('show');
+      showInspector("ERR", url, null);
+    }
+
+    btn.disabled = false;
+  }
+
+  // ─────────────────────────────────────────
+  // UI HELPERS
+  // ─────────────────────────────────────────
+
+  // Add a "typed command" prompt line to output
+  function addPromptLine(cmd) {
+    const output = document.getElementById('output');
+    const el = document.createElement('div');
+    el.className = 'prompt-line';
+    el.innerHTML = `<span class="prompt">user@joke-terminal:~$</span><span class="cmd">${cmd}</span>`;
+    output.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    return el;
+  }
+
+  // Add the joke response block
+  function addJokeBlock(setup, punchline, type, data) {
+    const output = document.getElementById('output');
+    const el = document.createElement('div');
+    el.className = 'response-block';
+
+    if (type === "twopart") {
+      el.innerHTML =
+        `<div class="joke-setup">Q: ${setup}</div>` +
+        `<div class="joke-delivery">A: ${punchline}</div>` +
+        `<div class="meta-line">
+          category: <span>${data.category}</span> &nbsp;
+          type: <span>${data.type}</span> &nbsp;
+          id: <span>#${data.id}</span>
+        </div>`;
+    } else {
+      el.innerHTML =
+        `<div class="joke-single">${punchline}</div>` +
+        `<div class="meta-line">
+          category: <span>${data.category}</span> &nbsp;
+          type: <span>${data.type}</span> &nbsp;
+          id: <span>#${data.id}</span>
+        </div>`;
+    }
+
+    output.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+
+    // scroll to bottom
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // Show the network inspector panel
+  function showInspector(status, url, data) {
+    const inspector = document.getElementById('inspector');
+    const body = document.getElementById('inspector-body');
+    const statusLabel = document.getElementById('status-label');
+
+    const isOk = status === 200;
+    statusLabel.textContent = isOk ? "200 OK" : `${status} ERROR`;
+    statusLabel.className = isOk ? 'status-ok' : 'status-err';
+
+    // Show the request URL and response summary
+    body.innerHTML =
+      `<div><span class="ikey">Request URL&nbsp;&nbsp;</span> <span class="istr">${url}</span></div>` +
+      `<div><span class="ikey">Method&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> <span class="ival">GET</span></div>` +
+      `<div><span class="ikey">Status&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> <span class="${isOk ? 'status-ok' : 'status-err'}">${status}</span></div>` +
+      `<div><span class="ikey">API Key&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span> <span class="istr">none required ✓</span></div>` +
+      (data ? `<div><span class="ikey">Response&nbsp;&nbsp;&nbsp;&nbsp;</span> <span class="istr">{ type: "${data.type || '?'}", category: "${data.category || '?'}", id: ${data.id || '?'} }</span></div>` : '');
+
+    inspector.classList.add('show');
+  }
+
+  // simple delay helper for async/await timing
+  function delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+</script>
+
+</body>
+</html>
